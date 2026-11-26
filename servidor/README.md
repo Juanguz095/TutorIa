@@ -19,6 +19,37 @@ Si el entorno ya está instalado, ejecuta solo la última línea.
 | `evaluacion.json` | Métricas y comparación con la regla de promedio previo menor que 11, con un máximo de 20 casos para cada método. |
 | `alertas_demo.json` | Los 20 casos con mayor riesgo en el semestre 15 y sus dos contribuciones principales al puntaje. |
 
+## Harness y trazabilidad
+
+El módulo `harness.py` valida los registros antes de ejecutar el ranking y verifica el riesgo, las señales y su correspondencia con la fila académica después de calcular. Los errores son estructurados y pueden ser utilizados por FastAPI y n8n.
+
+`harness.py` también ofrece una capa reusable para controlar llamadas de un agente: ejecuta solo herramientas autorizadas, limita cada instancia a un máximo de 10 intentos y mantiene un registro en memoria con el estado de cada llamada. Las herramientas deben usar el contexto del harness para las operaciones de lectura y escritura autorizadas. Esto no es un aislamiento del sistema operativo ni un agente conectado; el código de las herramientas debe ser confiable.
+
+Todas las alertas incluyen:
+
+- datos observados usados por el modelo;
+- factores explicativos;
+- origen sintético o real declarado por la ejecución;
+- versión del modelo;
+- estado `REQUIRES_HUMAN_APPROVAL`;
+- autorización de contacto en `false`.
+
+Ejecuta las pruebas:
+
+```powershell
+C:\Python314\python.exe -m pytest -q
+```
+
+Para una fuente de datos distinta de la demostración sintética, configura variables al iniciar FastAPI:
+
+```powershell
+$env:TUTORIA_DATA_FILE = "C:\ruta\datos_autorizados.csv"
+$env:TUTORIA_DATA_ORIGIN = "real_autorizado"
+C:\Python314\python.exe -m uvicorn api:app --host 127.0.0.1 --port 8000
+```
+
+El CSV debe conservar las columnas `id`, `semestre`, `promedio_previo`, `creditos_aprobados_previos`, `cursos_repetidos` y `carga_actual`. La carga de datos reales exige aprobación institucional y controles de privacidad.
+
 La etiqueta se construye observando la ausencia de matrícula en ambos semestres siguientes. Queda vacía si el estudiante egresa ese semestre o si faltan datos de seguimiento. El entrenamiento usa los semestres 1 a 7, la validación el 10 y la prueba el 13. Las separaciones dejan tiempo para conocer el desenlace de cada conjunto antes de pasar al siguiente.
 
 La simulación incorpora relaciones entre rendimiento y abandono. Las métricas sirven para comprobar el flujo sobre esa simulación. Una evaluación institucional requiere datos reales autorizados y una definición de deserción acordada con la universidad.

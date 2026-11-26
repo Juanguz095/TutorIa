@@ -1,5 +1,5 @@
 ---
-name: risk-scoring
+name: evaluacion-riesgo
 description: Obtener el riesgo y los factores del modelo entrenado de TutorIA al evaluar un semestre.
 ---
 

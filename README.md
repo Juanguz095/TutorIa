@@ -11,3 +11,12 @@ Abre `android/` en Android Studio. Con FastAPI activo en la PC, usa `adb reverse
 Importa `servidor/n8n/tutoria_revision.json` en n8n. El flujo solicita las alertas y las registra en la cola de revisión. Las predicciones, el historial y los códigos de alumno son sintéticos.
 
 La app permite registrar y editar estudiantes en la base de datos local de Android. Las alertas del servidor se consultan por separado.
+
+## Estado actual
+
+- `servidor/harness.py` valida datos, casos, señales y aprobación humana.
+- `servidor/api.py` expone trazabilidad y errores estructurados.
+- `servidor/n8n/tutoria_revision.json` incluye disparadores manual y periódico, reintentos y consulta de la cola.
+- `servidor/tests/` contiene pruebas del harness, la API y el contrato del flujo.
+
+Los datos reales no están incluidos. Para usarlos se debe implementar una fuente autorizada, consentimientos, una definición institucional de deserción, controles de privacidad y evaluación de sesgo antes de desplegar el sistema.

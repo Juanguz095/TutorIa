@@ -1,5 +1,5 @@
 ---
-name: evidence-report
+name: informe-evidencia
 description: Preparar la ficha de evidencia para que el tutor revise un caso de TutorIA.
 ---
 

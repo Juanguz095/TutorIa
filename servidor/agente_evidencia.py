@@ -11,7 +11,7 @@ PREGUNTAS = {
 
 
 def preparar_evidencia(caso, registro):
-    """Aplica academic-insight y evidence-report a un caso ya validado."""
+    """Aplica las guías de análisis académico y preparación de evidencia."""
     factores = []
     pregunta = "¿Qué apoyo académico le sería útil en este periodo?"
     for senal in caso["senales"]:

@@ -1,5 +1,5 @@
 ---
-name: normative-rules
+name: reglas-normativas
 description: Revisar si la acción de tutoría propuesta está contemplada en el catálogo y las reglas académicas aplicables.
 ---
 

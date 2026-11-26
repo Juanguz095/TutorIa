@@ -1,8 +1,10 @@
 """API local para la demostración de TutorIA con datos sintéticos."""
 
 import csv
+import os
 import sqlite3
 from contextlib import asynccontextmanager, closing
+from pathlib import Path
 from typing import Annotated
 
 import joblib
@@ -13,6 +15,7 @@ from harness import procesar_casos
 from modelo import SALIDA, VARIABLES
 
 BASE_REVISION = SALIDA / "revision.sqlite3"
+DATA_FILE = Path(os.environ.get("TUTORIA_DATA_FILE", str(SALIDA / "historial_sintetico.csv")))
 
 
 @asynccontextmanager
@@ -20,7 +23,7 @@ async def cargar_datos(app):
     artefacto = joblib.load(SALIDA / "modelo.joblib")
     if tuple(artefacto["variables"]) != VARIABLES:
         raise RuntimeError("El esquema del modelo no coincide con la API.")
-    with (SALIDA / "historial_sintetico.csv").open(encoding="utf-8", newline="") as archivo:
+    with DATA_FILE.open(encoding="utf-8", newline="") as archivo:
         filas = [
             {"id": fila["id"], "semestre": int(fila["semestre"]),
              **{variable: float(fila[variable]) for variable in VARIABLES}}
@@ -29,6 +32,9 @@ async def cargar_datos(app):
     app.state.modelo = artefacto["modelo"]
     app.state.filas = filas
     app.state.semestre = max(fila["semestre"] for fila in filas)
+    app.state.origen_datos = artefacto.get("origen_datos", os.environ.get("TUTORIA_DATA_ORIGIN", "sintetico"))
+    app.state.version_modelo = artefacto.get("version_modelo", "1.0.0")
+    app.state.harness = "v2"
     yield
 
 
@@ -51,14 +57,33 @@ def casos_priorizados(semestre: int | None):
     if not filas:
         raise HTTPException(status_code=404, detail="Semestre sin registros")
     try:
-        return procesar_casos(app.state.modelo, filas)
+        return procesar_casos(
+            app.state.modelo,
+            filas,
+            origen_datos=app.state.origen_datos,
+            version_modelo=app.state.version_modelo,
+        )
     except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": getattr(error, "code", "INVALID_DATA"),
+                "field": getattr(error, "field", None),
+                "message": str(error),
+            },
+        ) from error
 
 
 @app.get("/health")
 def salud():
-    return {"estado": "ok", "datos": "sinteticos", "semestre": app.state.semestre}
+    return {
+        "estado": "ok",
+        "datos": app.state.origen_datos,
+        "semestre": app.state.semestre,
+        "modelo": "logistic-regression",
+        "version_modelo": app.state.version_modelo,
+        "harness": app.state.harness,
+    }
 
 
 @app.get("/cases")
@@ -95,7 +120,10 @@ def registrar_revision(caso: CasoRevision):
         (item for item in casos_priorizados(caso.semestre) if item["id"] == caso.id),
         None,
     )
-    if esperado is None or esperado["riesgo_estimado"] != caso.riesgo_estimado:
+    if (
+        esperado is None
+        or abs(esperado["riesgo_estimado"] - caso.riesgo_estimado) > 0.00005
+    ):
         raise HTTPException(status_code=422, detail="El caso o el riesgo no coincide con el modelo")
     with closing(sqlite3.connect(BASE_REVISION)) as db, db:
         db.execute("""

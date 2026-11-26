@@ -168,7 +168,12 @@ def main():
         "prueba": evaluar(modelo, prueba),
     }
     escribir_csv("historial_sintetico.csv", historial)
-    joblib.dump({"modelo": modelo, "variables": VARIABLES}, SALIDA / "modelo.joblib")
+    joblib.dump({
+        "modelo": modelo,
+        "variables": VARIABLES,
+        "origen_datos": "sintetico",
+        "version_modelo": "1.0.0",
+    }, SALIDA / "modelo.joblib")
     (SALIDA / "evaluacion.json").write_text(json.dumps(reporte, indent=2), encoding="utf-8")
     exportar_demo(modelo, [fila for fila in historial if fila["semestre"] == 15])
     print(json.dumps(reporte["prueba"], indent=2))

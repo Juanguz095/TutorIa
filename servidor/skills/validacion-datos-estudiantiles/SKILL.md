@@ -1,5 +1,5 @@
 ---
-name: student-data-validation
+name: validacion-datos-estudiantiles
 description: Validar registros académicos sintéticos de TutorIA antes de calcular el riesgo.
 ---
 

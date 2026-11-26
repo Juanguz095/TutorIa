@@ -1,5 +1,5 @@
 ---
-name: academic-insight
+name: analisis-academico
 description: Explicar al tutor las señales académicas devueltas por el modelo para un caso de TutorIA.
 ---
 

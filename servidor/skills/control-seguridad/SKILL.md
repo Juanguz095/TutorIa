@@ -1,5 +1,5 @@
 ---
-name: safety-gate
+name: control-seguridad
 description: Revisar la privacidad y el estado de aprobación antes de preparar informes o avisos de TutorIA.
 ---
 

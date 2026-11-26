@@ -1,26 +1,37 @@
 {
-  "name": "TutorIA - cola de revisión",
+  "name": "TutorIA - revisión humana con trazabilidad",
   "nodes": [
     {
-      "id": "75672416-8939-4ac6-b5b0-7892564af000",
+      "id": "001",
       "name": "Inicio manual",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
-      "position": [
-        0,
-        0
-      ],
+      "position": [0, 0],
       "parameters": {}
     },
     {
-      "id": "75672416-8939-4ac6-b5b0-7892564af001",
-      "name": "Calcular casos en FastAPI",
+      "id": "002",
+      "name": "Ejecución programada",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 220],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "003",
+      "name": "Solicitar alertas a FastAPI",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        240,
-        0
-      ],
+      "position": [240, 110],
       "parameters": {
         "method": "POST",
         "url": "http://host.docker.internal:8000/events",
@@ -28,132 +39,126 @@
         "specifyBody": "json",
         "jsonBody": "{}",
         "options": {
-          "timeout": 15000
+          "timeout": 15000,
+          "retryOnFail": true,
+          "maxTries": 3,
+          "waitBetweenTries": 1000
         }
       }
     },
     {
-      "id": "75672416-8939-4ac6-b5b0-7892564af002",
+      "id": "004",
+      "name": "Validar respuesta de FastAPI",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 110],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const ejecucion_id = $execution.id;\nfor (const item of $input.all()) {\n  const payload = item.json;\n  if (!Array.isArray(payload.casos)) {\n    throw new Error('FastAPI no devolvió una lista de casos');\n  }\n  for (const caso of payload.casos) {\n    if (!caso.id || !caso.semestre || typeof caso.riesgo_estimado !== 'number') {\n      throw new Error('FastAPI devolvió un caso incompleto');\n    }\n    if (caso.evidencia?.decision !== 'REQUIRES_HUMAN_APPROVAL') {\n      throw new Error('El harness no habilitó la revisión humana');\n    }\n  }\n}\nreturn $input.all().map(item => ({ json: { ...item.json, ejecucion_id } }));"
+      }
+    },
+    {
+      "id": "005",
       "name": "Separar casos",
       "type": "n8n-nodes-base.splitOut",
       "typeVersion": 1,
-      "position": [
-        480,
-        0
-      ],
+      "position": [720, 110],
       "parameters": {
         "fieldToSplitOut": "casos",
         "options": {}
       }
     },
     {
-      "id": "75672416-8939-4ac6-b5b0-7892564af003",
-      "name": "Preparar revisión",
+      "id": "006",
+      "name": "Preparar registro",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        720,
-        0
-      ],
+      "position": [960, 110],
       "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "return $input.all().map(({ json }) => {\n  const { id, semestre, riesgo_estimado } = json.casos ?? json;\n  return { json: { id, semestre, riesgo_estimado } };\n});"
+        "mode": "runOnceForEachItem",
+        "jsCode": "const caso = $json.casos ?? $json;\nreturn { json: {\n  id: caso.id,\n  semestre: caso.semestre,\n  riesgo_estimado: caso.riesgo_estimado,\n  ejecucion_id: $execution.id,\n  trazabilidad: caso.trazabilidad ?? null\n} };"
       }
     },
     {
-      "id": "75672416-8939-4ac6-b5b0-7892564af004",
-      "name": "Registrar casos",
+      "id": "007",
+      "name": "Registrar en cola persistida",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        960,
-        0
-      ],
+      "position": [1200, 110],
       "parameters": {
         "method": "POST",
         "url": "http://host.docker.internal:8000/review-queue",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json) }}",
+        "jsonBody": "={{ JSON.stringify({ id: $json.id, semestre: $json.semestre, riesgo_estimado: $json.riesgo_estimado }) }}",
         "options": {
-          "timeout": 15000
+          "timeout": 15000,
+          "retryOnFail": true,
+          "maxTries": 3,
+          "waitBetweenTries": 1000
         }
       }
     },
     {
-      "id": "75672416-8939-4ac6-b5b0-7892564af005",
+      "id": "008",
+      "name": "Consultar cola persistida",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1440, 110],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'http://host.docker.internal:8000/review-queue?semestre=' + $json.semestre }}",
+        "sendBody": false,
+        "options": {
+          "timeout": 15000,
+          "retryOnFail": true,
+          "maxTries": 3,
+          "waitBetweenTries": 1000
+        }
+      }
+    },
+    {
+      "id": "009",
       "name": "Resumen de ejecución",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        1200,
-        0
-      ],
+      "position": [1680, 110],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const casos = $input.all().map(item => item.json);\nconst nuevos = casos.filter(caso => caso.nuevo).length;\nreturn [{ json: {\n  procesados: casos.length,\n  nuevos,\n  existentes: casos.length - nuevos,\n  pendientes: casos.filter(caso => caso.estado === 'pendiente').length,\n  casos,\n} }];"
+        "jsCode": "const registros = $input.all().flatMap(item => Array.isArray(item.json) ? item.json : [item.json]);\nconst ejecucion_id = $execution.id;\nreturn [{ json: {\n  ejecucion_id,\n  casos_consultados: registros.length,\n  pendientes: registros.filter(caso => caso.estado === 'pendiente').length,\n  registros\n} }];"
       }
     }
   ],
   "connections": {
     "Inicio manual": {
-      "main": [
-        [
-          {
-            "node": "Calcular casos en FastAPI",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{"node": "Solicitar alertas a FastAPI", "type": "main", "index": 0}]]
     },
-    "Calcular casos en FastAPI": {
-      "main": [
-        [
-          {
-            "node": "Separar casos",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+    "Ejecución programada": {
+      "main": [[{"node": "Solicitar alertas a FastAPI", "type": "main", "index": 0}]]
+    },
+    "Solicitar alertas a FastAPI": {
+      "main": [[{"node": "Validar respuesta de FastAPI", "type": "main", "index": 0}]]
+    },
+    "Validar respuesta de FastAPI": {
+      "main": [[{"node": "Separar casos", "type": "main", "index": 0}]]
     },
     "Separar casos": {
-      "main": [
-        [
-          {
-            "node": "Preparar revisión",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{"node": "Preparar registro", "type": "main", "index": 0}]]
     },
-    "Preparar revisión": {
-      "main": [
-        [
-          {
-            "node": "Registrar casos",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+    "Preparar registro": {
+      "main": [[{"node": "Registrar en cola persistida", "type": "main", "index": 0}]]
     },
-    "Registrar casos": {
-      "main": [
-        [
-          {
-            "node": "Resumen de ejecución",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+    "Registrar en cola persistida": {
+      "main": [[{"node": "Consultar cola persistida", "type": "main", "index": 0}]]
+    },
+    "Consultar cola persistida": {
+      "main": [[{"node": "Resumen de ejecución", "type": "main", "index": 0}]]
     }
   },
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true
   },
   "active": false
 }
